@@ -58,21 +58,21 @@ const ProfilePage: React.FC = () => {
         });
         setRecentOrders(allOrders.slice(0, 3));
 
-        // If vendor, fetch additional profile data from vendor_profiles
+        // If vendor, fetch additional profile data from vendors
         if (isVendor) {
           const { data: vendorData } = await supabase
-            .from('vendor_profiles')
+            .from('vendors')
             .select('*')
-            .eq('userId', user.id)
+            .eq('id', user.id)
             .maybeSingle();
           
           if (vendorData) {
             setFormData(prev => ({
               ...prev,
-              shopName: vendorData.shop_name || prev.shopName,
+              shopName: vendorData.name || prev.shopName,
               location: vendorData.location || prev.location,
-              phone: vendorData.phone || prev.phone,
-              profilePic: vendorData.logo_url || prev.profilePic
+              // phone is in users table
+              profilePic: vendorData.profile_image_url || prev.profilePic
             }));
           }
         }

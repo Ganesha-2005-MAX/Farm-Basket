@@ -5,7 +5,7 @@ import { supabase } from '../supabaseClient';
 interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<boolean>;
-  signup: (data: SignupData) => Promise<boolean>;
+  signup: (data: SignupData) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -88,7 +88,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const signup = async (data: SignupData): Promise<boolean> => {
+  const signup = async (data: SignupData): Promise<{ success: boolean; error?: string }> => {
     try {
       const { data: authData, error } = await supabase.auth.signUp({
         email: data.email,
@@ -105,26 +105,43 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (error) throw error;
 
-      // If it's a vendor, create the specialized vendor profile record
+      // Use upsert to handle potential conflicts with database triggers
+      const { error: userError } = await supabase
+        .from('users')
+        .upsert({
+          id: authData.user?.id,
+          username: data.username,
+          email: data.email,
+          phone: data.phone,
+          role: data.role,
+          shopName: data.shopName
+        });
+
+      if (userError) {
+        console.error('Error creating public user record:', userError);
+      }
+
+      // Use upsert for vendor record
       if (data.role === 'vendor' && authData.user) {
         const { error: vendorError } = await supabase
-          .from('vendor_profiles')
-          .insert({
-            userId: authData.user.id,
-            shop_name: data.shopName,
-            phone: data.phone,
-            email: data.email
+          .from('vendors')
+          .upsert({
+            id: authData.user.id,
+            name: data.shopName || data.username,
+            location: '',
+            specialty: '',
+            rating: 5.0
           });
         
         if (vendorError) {
-          console.error('Error creating vendor profile:', vendorError);
+          console.error('Error creating vendor record:', vendorError);
         }
       }
 
-      return true;
-    } catch (error) {
+      return { success: true };
+    } catch (error: any) {
       console.error('Signup error:', error);
-      return false;
+      return { success: false, error: error.message || 'Signup failed' };
     }
   };
 
@@ -146,22 +163,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       });
       if (error) throw error;
 
-      // Sync with vendor_profiles table if user is a vendor
+      // Sync with vendors table if user is a vendor
       if (user?.role === 'vendor') {
         const updateData: any = {};
-        if (data.shopName) updateData.shop_name = data.shopName;
+        if (data.shopName) updateData.name = data.shopName;
         if (data.location) updateData.location = data.location;
         if (data.phone) updateData.phone = data.phone;
-        if (data.profilePic) updateData.logo_url = data.profilePic;
+        // profilePic is in users table as "profilePic"
 
         if (Object.keys(updateData).length > 0) {
           const { error: vendorError } = await supabase
-            .from('vendor_profiles')
+            .from('vendors')
             .update(updateData)
-            .eq('userId', user.id);
+            .eq('id', user.id);
           
           if (vendorError) {
-            console.error('Error syncing vendor profile:', vendorError);
+            console.error('Error syncing vendor record:', vendorError);
           }
         }
       }

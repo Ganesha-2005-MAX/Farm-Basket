@@ -43,7 +43,7 @@ const SignupPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const success = await signup({
+      const { success, error } = await signup({
         username: formData.username,
         email: formData.email,
         phone: formData.phone,
@@ -58,10 +58,10 @@ const SignupPage: React.FC = () => {
         const target = role === 'vendor' ? '/vendor-dashboard' : '/products';
         setTimeout(() => navigate(target), 1000);
       } else {
-        setToast({ message: 'Signup failed. Please try again.', type: 'error' });
+        setToast({ message: error || 'Signup failed. Please try again.', type: 'error' });
       }
-    } catch (error) {
-      setToast({ message: 'Signup failed. Please try again.', type: 'error' });
+    } catch (error: any) {
+      setToast({ message: error.message || 'Signup failed. Please try again.', type: 'error' });
     } finally {
       setIsLoading(false);
     }
